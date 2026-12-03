@@ -104,6 +104,10 @@ Tools: `send_discord_webhook`, `list_deliveries`, `get_delivery`, `resend_delive
 }
 ```
 
+## Claude Code skill
+
+Project skill: [.claude/skills/activity-monitor/SKILL.md](.claude/skills/activity-monitor/SKILL.md). Symlink or copy into `~/.claude/skills/` to use globally, or invoke from this repo when Claude Code loads project skills.
+
 ## Layout
 
 ```
