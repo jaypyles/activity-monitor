@@ -1,0 +1,9 @@
+.git
+.github
+*.db
+*.db-journal
+README.md
+bin/
+dist/
+.env
+.env.*
