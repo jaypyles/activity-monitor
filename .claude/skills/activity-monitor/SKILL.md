@@ -66,7 +66,6 @@ Health: `GET http://127.0.0.1:8080/healthz` → `{"status":"ok"}`
 |----------|---------|---------|
 | `ADDR` | `:8080` | Listen address |
 | `DATA_DIR` | `data` | App data folder; DB defaults to `{DATA_DIR}/activity-monitor.db` |
-| `DATABASE_PATH` | _(derived)_ | Optional full path override for the SQLite file |
 | `MCP_PATH` | `/mcp` | MCP streamable HTTP path |
 | `DISCORD_WEBHOOK_URL` | empty | Default webhook if request omits `webhook_url` |
 

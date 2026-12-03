@@ -16,10 +16,12 @@ RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o /out/activity-monitor 
 
 FROM alpine:3.22
 
-RUN apk add --no-cache ca-certificates curl sqlite-libs \
-    && adduser -D -u 10001 -h /data app
+RUN apk add --no-cache ca-certificates curl sqlite-libs su-exec \
+    && adduser -D -u 1000 -h /data app
 
 COPY --from=builder /out/activity-monitor /usr/local/bin/activity-monitor
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 ENV ADDR=:8080 \
     DATA_DIR=/data \
@@ -29,10 +31,10 @@ EXPOSE 8080
 
 VOLUME ["/data"]
 
-USER app
 WORKDIR /data
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD ["/usr/bin/curl", "-fsS", "http://127.0.0.1:8080/healthz"]
 
-ENTRYPOINT ["/usr/local/bin/activity-monitor"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["/usr/local/bin/activity-monitor"]

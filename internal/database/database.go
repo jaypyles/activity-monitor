@@ -18,6 +18,9 @@ func Open(path string) (*gorm.DB, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("create data dir %q: %w", dir, err)
 		}
+		if err := dirWritable(dir); err != nil {
+			return nil, err
+		}
 	}
 	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Warn),
@@ -29,4 +32,13 @@ func Open(path string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("auto-migrate: %w", err)
 	}
 	return db, nil
+}
+
+func dirWritable(dir string) error {
+	test := filepath.Join(dir, ".write_test")
+	if err := os.WriteFile(test, []byte("1"), 0o644); err != nil {
+		return fmt.Errorf("data dir %q is not writable (bind mount ownership?): %w", dir, err)
+	}
+	_ = os.Remove(test)
+	return nil
 }
