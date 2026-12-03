@@ -7,9 +7,10 @@ import (
 
 // Config holds process-wide settings from the environment.
 type Config struct {
-	Addr         string
-	DatabasePath string
-	MCPPath      string
+	Addr               string
+	DatabasePath       string
+	MCPPath            string
+	DiscordWebhookURL  string
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -17,7 +18,8 @@ func Load() Config {
 	return Config{
 		Addr:         getenv("ADDR", ":8080"),
 		DatabasePath: getenv("DATABASE_PATH", "activity-monitor.db"),
-		MCPPath:      getenv("MCP_PATH", "/mcp"),
+		MCPPath:             getenv("MCP_PATH", "/mcp"),
+		DiscordWebhookURL:   os.Getenv("DISCORD_WEBHOOK_URL"),
 	}
 }
 

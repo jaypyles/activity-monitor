@@ -10,7 +10,7 @@ import (
 )
 
 // NewRouter returns the combined REST API and optional MCP HTTP handler.
-func NewRouter(svc *service.ActivityService, mcpPath string, mcpHandler http.Handler) http.Handler {
+func NewRouter(svc *service.DeliveryService, mcpPath string, mcpHandler http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -24,7 +24,7 @@ func NewRouter(svc *service.ActivityService, mcpPath string, mcpHandler http.Han
 		MaxAge:           300,
 	}))
 
-	h := NewActivityHandler(svc)
+	h := NewDeliveryHandler(svc)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -32,10 +32,11 @@ func NewRouter(svc *service.ActivityService, mcpPath string, mcpHandler http.Han
 	})
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Route("/activities", func(r chi.Router) {
+		r.Route("/deliveries", func(r chi.Router) {
 			r.Get("/", h.list)
-			r.Post("/", h.create)
+			r.Post("/", h.send)
 			r.Get("/{id}", h.get)
+			r.Post("/{id}/resend", h.resend)
 			r.Delete("/{id}", h.delete)
 		})
 	})

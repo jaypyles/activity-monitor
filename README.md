@@ -1,10 +1,11 @@
 # activity-monitor
 
-Single Go binary exposing a REST API and an MCP (Model Context Protocol) server over HTTP, backed by SQLite via [GORM](https://gorm.io).
+Open-schema **Discord webhook** sender with a **SQLite** audit log. POST arbitrary JSON that matches [Discord’s Execute Webhook](https://discord.com/developers/docs/resources/webhook#execute-webhook) body (`content`, `embeds`, `components`, `flags`, …). Every attempt is stored in the database. Exposed as **HTTP** and **MCP** in one binary.
 
 ## Run
 
 ```bash
+export DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/…'   # optional default
 go run ./cmd/activity-monitor
 ```
 
@@ -12,53 +13,86 @@ go run ./cmd/activity-monitor
 
 ```bash
 docker build -t activity-monitor .
-docker run --rm -p 8080:8080 -v activity-monitor-data:/data activity-monitor
+docker run --rm -p 8080:8080 \
+  -e DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/…' \
+  -v activity-monitor-data:/data \
+  activity-monitor
 ```
 
-Published images: `ghcr.io/jaypyles/activity-monitor` (see GitHub Actions on `main`).
+GHCR: `ghcr.io/jaypyles/activity-monitor:latest`
 
-```bash
-docker run --rm -p 8080:8080 -v activity-monitor-data:/data ghcr.io/jaypyles/activity-monitor:latest
-```
-
-Environment variables:
+## Environment
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ADDR` | `:8080` | HTTP listen address |
-| `DATABASE_PATH` | `activity-monitor.db` | SQLite file path |
+| `DATABASE_PATH` | `activity-monitor.db` | SQLite file |
 | `MCP_PATH` | `/mcp` | Streamable HTTP MCP endpoint |
+| `DISCORD_WEBHOOK_URL` | _(empty)_ | Default webhook when requests omit `webhook_url` |
 
 ## REST API
 
-- `GET /healthz` — liveness
-- `GET /api/v1/activities?limit=50` — list activities
-- `GET /api/v1/activities/{id}` — get one
-- `POST /api/v1/activities` — create (`title` required; optional `description`, `kind`, `started_at` RFC3339)
-- `DELETE /api/v1/activities/{id}` — delete
+| Method | Path | Action |
+|--------|------|--------|
+| `GET` | `/healthz` | Liveness |
+| `POST` | `/api/v1/deliveries` | Send + persist |
+| `GET` | `/api/v1/deliveries` | List history (`?limit=50`) |
+| `GET` | `/api/v1/deliveries/{id}` | One record (full payload) |
+| `POST` | `/api/v1/deliveries/{id}/resend` | Send stored payload again |
+| `DELETE` | `/api/v1/deliveries/{id}` | Delete DB row only |
 
-Example:
+### Open schema (two shapes)
+
+**Wrapped** — explicit `payload` object:
+
+```json
+{
+  "label": "deploy",
+  "wait": true,
+  "payload": {
+    "username": "Bot",
+    "embeds": [
+      {
+        "title": "Shipped",
+        "description": "Any embed fields Discord supports",
+        "color": 5814783,
+        "fields": [{ "name": "env", "value": "prod" }]
+      }
+    ]
+  }
+}
+```
+
+**Flat** — Discord fields at the top level (meta keys stripped):
+
+```json
+{
+  "content": "fallback text",
+  "embeds": [{ "title": "Hi" }]
+}
+```
+
+Meta keys (never sent to Discord): `webhook_url`, `label`, `wait`, `thread_id`, `dry_run`, `payload`.
+
+- `webhook_url` — overrides `DISCORD_WEBHOOK_URL`
+- `dry_run: true` — SQLite only, no HTTP call to Discord
+- `wait: true` — sets Discord `?wait=true` (returns message JSON when accepted)
 
 ```bash
-curl -s -X POST localhost:8080/api/v1/activities \
+curl -s -X POST localhost:8080/api/v1/deliveries \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Deep work","kind":"work"}'
+  -d '{"embeds":[{"title":"Hello from activity-monitor"}]}'
 ```
+
+Failed Discord responses are still stored (`status: "failed"`); HTTP status **502** with the saved record body.
+
+Stored webhook URLs are returned **token-masked** in API/MCP responses.
 
 ## MCP
 
-Streamable HTTP at `http://localhost:8080/mcp` (override with `MCP_PATH`).
+Streamable HTTP at `http://localhost:8080/mcp`.
 
-Tools (same SQLite data as the REST API):
-
-- `list_activities`
-- `get_activity`
-- `create_activity`
-- `delete_activity`
-
-### Cursor / Claude Desktop (stdio bridge)
-
-For editors that expect a stdio MCP, use a small proxy or point the client at Streamable HTTP if supported. Example **mcp-remote** style config (client-dependent):
+Tools: `send_discord_webhook`, `list_deliveries`, `get_delivery`, `resend_delivery`, `delete_delivery`
 
 ```json
 {
@@ -74,9 +108,10 @@ For editors that expect a stdio MCP, use a small proxy or point the client at St
 
 ```
 cmd/activity-monitor/     main
-internal/api/             REST handlers (chi)
+internal/api/             REST
+internal/discord/         webhook client
 internal/mcpserver/       MCP tools
-internal/service/         shared business logic
+internal/service/         send + persistence
 internal/database/        GORM + SQLite
-internal/models/          GORM models
+internal/models/          deliveries table
 ```

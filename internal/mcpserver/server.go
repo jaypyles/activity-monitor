@@ -2,171 +2,197 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
+	"github.com/jaypyles/activity-monitor/internal/discord"
 	"github.com/jaypyles/activity-monitor/internal/models"
 	"github.com/jaypyles/activity-monitor/internal/service"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// New builds an MCP server that exposes activity tools backed by svc.
-func New(svc *service.ActivityService) *mcp.Server {
+// New builds an MCP server for Discord webhook delivery and history.
+func New(svc *service.DeliveryService) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "activity-monitor",
-		Version: "0.1.0",
+		Version: "0.2.0",
 	}, nil)
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "list_activities",
-		Description: "List recent activities stored in the activity monitor database",
-	}, listActivitiesTool(svc))
+		Name:        "send_discord_webhook",
+		Description: "Send an open-schema Discord webhook payload (embeds, content, components, etc.) and persist it to SQLite",
+	}, sendDiscordTool(svc))
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_activity",
-		Description: "Get a single activity by numeric id",
-	}, getActivityTool(svc))
+		Name:        "list_deliveries",
+		Description: "List recent Discord webhook deliveries saved in SQLite",
+	}, listDeliveriesTool(svc))
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "create_activity",
-		Description: "Create a new activity record",
-	}, createActivityTool(svc))
+		Name:        "get_delivery",
+		Description: "Get one stored delivery by id",
+	}, getDeliveryTool(svc))
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "delete_activity",
-		Description: "Delete an activity by numeric id",
-	}, deleteActivityTool(svc))
+		Name:        "resend_delivery",
+		Description: "Re-send a stored payload to its webhook",
+	}, resendDeliveryTool(svc))
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "delete_delivery",
+		Description: "Delete a stored delivery record (does not delete Discord messages)",
+	}, deleteDeliveryTool(svc))
 
 	return server
 }
 
-type listActivitiesParams struct {
-	Limit int `json:"limit" jsonschema:"Maximum number of activities to return (default 50, max 500)"`
+type sendDiscordParams struct {
+	WebhookURL string          `json:"webhook_url" jsonschema:"Discord webhook URL; optional if DISCORD_WEBHOOK_URL is set"`
+	Label      string          `json:"label" jsonschema:"Optional label stored in SQLite only"`
+	Wait       bool            `json:"wait" jsonschema:"If true, Discord returns the created message (wait=true)"`
+	ThreadID   string          `json:"thread_id" jsonschema:"Optional forum/thread id query parameter"`
+	DryRun     bool            `json:"dry_run" jsonschema:"If true, only persist without calling Discord"`
+	Payload    json.RawMessage `json:"payload" jsonschema:"Required JSON object forwarded verbatim to Discord (content, embeds, components, flags, …)"`
 }
 
-type listActivitiesOutput struct {
-	Activities []activityView `json:"activities"`
+type sendDiscordOutput struct {
+	Delivery deliveryView `json:"delivery"`
 }
 
-func listActivitiesTool(svc *service.ActivityService) mcp.ToolHandlerFor[listActivitiesParams, listActivitiesOutput] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, params listActivitiesParams) (*mcp.CallToolResult, listActivitiesOutput, error) {
+func sendDiscordTool(svc *service.DeliveryService) mcp.ToolHandlerFor[sendDiscordParams, sendDiscordOutput] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params sendDiscordParams) (*mcp.CallToolResult, sendDiscordOutput, error) {
+		row, err := svc.Send(ctx, service.SendInput{
+			WebhookURL: params.WebhookURL,
+			Label:      params.Label,
+			Wait:       params.Wait,
+			ThreadID:   params.ThreadID,
+			DryRun:     params.DryRun,
+			Payload:    params.Payload,
+		})
+		out := sendDiscordOutput{Delivery: toView(row)}
+		if errors.Is(err, service.ErrInvalidInput) {
+			return nil, out, err
+		}
+		if err != nil {
+			return textResult("delivery %d saved with status %s: %v", row.ID, row.Status, err), out, nil
+		}
+		return textResult("delivery %d sent", row.ID), out, nil
+	}
+}
+
+type listDeliveriesParams struct {
+	Limit int `json:"limit" jsonschema:"Max rows (default 50)"`
+}
+
+type listDeliveriesOutput struct {
+	Deliveries []deliveryView `json:"deliveries"`
+}
+
+func listDeliveriesTool(svc *service.DeliveryService) mcp.ToolHandlerFor[listDeliveriesParams, listDeliveriesOutput] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params listDeliveriesParams) (*mcp.CallToolResult, listDeliveriesOutput, error) {
 		limit := params.Limit
 		if limit <= 0 {
 			limit = 50
 		}
 		rows, err := svc.List(ctx, limit)
 		if err != nil {
-			return nil, listActivitiesOutput{}, err
+			return nil, listDeliveriesOutput{}, err
 		}
-		out := listActivitiesOutput{Activities: toViews(rows)}
-		return textResult("listed %d activities", len(rows)), out, nil
+		out := listDeliveriesOutput{Deliveries: toViews(rows)}
+		return textResult("listed %d deliveries", len(rows)), out, nil
 	}
 }
 
-type getActivityParams struct {
-	ID uint `json:"id" jsonschema:"Activity id"`
+type getDeliveryParams struct {
+	ID uint `json:"id" jsonschema:"Delivery id"`
 }
 
-type getActivityOutput struct {
-	Activity activityView `json:"activity"`
+type getDeliveryOutput struct {
+	Delivery deliveryView `json:"delivery"`
 }
 
-func getActivityTool(svc *service.ActivityService) mcp.ToolHandlerFor[getActivityParams, getActivityOutput] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, params getActivityParams) (*mcp.CallToolResult, getActivityOutput, error) {
+func getDeliveryTool(svc *service.DeliveryService) mcp.ToolHandlerFor[getDeliveryParams, getDeliveryOutput] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params getDeliveryParams) (*mcp.CallToolResult, getDeliveryOutput, error) {
 		if params.ID == 0 {
-			return nil, getActivityOutput{}, errors.New("id is required")
+			return nil, getDeliveryOutput{}, errors.New("id is required")
 		}
 		row, err := svc.Get(ctx, params.ID)
-		if errors.Is(err, service.ErrNotFound) {
-			return nil, getActivityOutput{}, err
-		}
 		if err != nil {
-			return nil, getActivityOutput{}, err
+			return nil, getDeliveryOutput{}, err
 		}
-		out := getActivityOutput{Activity: toView(row)}
-		return textResult("activity %d", row.ID), out, nil
+		out := getDeliveryOutput{Delivery: toView(row)}
+		return textResult("delivery %d", row.ID), out, nil
 	}
 }
 
-type createActivityParams struct {
-	Title       string `json:"title" jsonschema:"Short title for the activity"`
-	Description string `json:"description" jsonschema:"Optional longer description"`
-	Kind        string `json:"kind" jsonschema:"Category such as work, exercise, or general"`
-	StartedAt   string `json:"started_at" jsonschema:"RFC3339 timestamp; defaults to now"`
+type resendDeliveryParams struct {
+	ID uint `json:"id" jsonschema:"Delivery id"`
 }
 
-type createActivityOutput struct {
-	Activity activityView `json:"activity"`
+type resendDeliveryOutput struct {
+	Delivery deliveryView `json:"delivery"`
 }
 
-func createActivityTool(svc *service.ActivityService) mcp.ToolHandlerFor[createActivityParams, createActivityOutput] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, params createActivityParams) (*mcp.CallToolResult, createActivityOutput, error) {
-		in := service.CreateInput{
-			Title:       params.Title,
-			Description: params.Description,
-			Kind:        params.Kind,
+func resendDeliveryTool(svc *service.DeliveryService) mcp.ToolHandlerFor[resendDeliveryParams, resendDeliveryOutput] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params resendDeliveryParams) (*mcp.CallToolResult, resendDeliveryOutput, error) {
+		if params.ID == 0 {
+			return nil, resendDeliveryOutput{}, errors.New("id is required")
 		}
-		if params.StartedAt != "" {
-			t, err := time.Parse(time.RFC3339, params.StartedAt)
-			if err != nil {
-				return nil, createActivityOutput{}, fmt.Errorf("started_at must be RFC3339: %w", err)
-			}
-			in.StartedAt = t
-		}
-		row, err := svc.Create(ctx, in)
+		row, err := svc.Resend(ctx, params.ID)
+		out := resendDeliveryOutput{Delivery: toView(row)}
 		if err != nil {
-			return nil, createActivityOutput{}, err
+			return textResult("resend delivery %d: %v", row.ID, err), out, nil
 		}
-		out := createActivityOutput{Activity: toView(row)}
-		return textResult("created activity %d", row.ID), out, nil
+		return textResult("resent delivery %d", row.ID), out, nil
 	}
 }
 
-type deleteActivityParams struct {
-	ID uint `json:"id" jsonschema:"Activity id"`
+type deleteDeliveryParams struct {
+	ID uint `json:"id" jsonschema:"Delivery id"`
 }
 
-type deleteActivityOutput struct {
+type deleteDeliveryOutput struct {
 	Deleted bool `json:"deleted"`
 }
 
-func deleteActivityTool(svc *service.ActivityService) mcp.ToolHandlerFor[deleteActivityParams, deleteActivityOutput] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, params deleteActivityParams) (*mcp.CallToolResult, deleteActivityOutput, error) {
+func deleteDeliveryTool(svc *service.DeliveryService) mcp.ToolHandlerFor[deleteDeliveryParams, deleteDeliveryOutput] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params deleteDeliveryParams) (*mcp.CallToolResult, deleteDeliveryOutput, error) {
 		if params.ID == 0 {
-			return nil, deleteActivityOutput{}, errors.New("id is required")
+			return nil, deleteDeliveryOutput{}, errors.New("id is required")
 		}
 		if err := svc.Delete(ctx, params.ID); err != nil {
-			return nil, deleteActivityOutput{}, err
+			return nil, deleteDeliveryOutput{}, err
 		}
-		out := deleteActivityOutput{Deleted: true}
-		return textResult("deleted activity %d", params.ID), out, nil
+		return textResult("deleted delivery %d", params.ID), deleteDeliveryOutput{Deleted: true}, nil
 	}
 }
 
-type activityView struct {
-	ID          uint   `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	StartedAt   string `json:"started_at"`
+type deliveryView struct {
+	ID         uint                  `json:"id"`
+	Label      string                `json:"label,omitempty"`
+	WebhookURL string                `json:"webhook_url"`
+	Status     models.DeliveryStatus `json:"status"`
+	Error      string                `json:"error,omitempty"`
+	SentAt     string                `json:"sent_at"`
 }
 
-func toViews(rows []models.Activity) []activityView {
-	out := make([]activityView, len(rows))
+func toViews(rows []models.Delivery) []deliveryView {
+	out := make([]deliveryView, len(rows))
 	for i, r := range rows {
 		out[i] = toView(r)
 	}
 	return out
 }
 
-func toView(a models.Activity) activityView {
-	return activityView{
-		ID:          a.ID,
-		Title:       a.Title,
-		Description: a.Description,
-		Kind:        a.Kind,
-		StartedAt:   a.StartedAt.UTC().Format(time.RFC3339),
+func toView(row models.Delivery) deliveryView {
+	return deliveryView{
+		ID:         row.ID,
+		Label:      row.Label,
+		WebhookURL: discord.MaskWebhookURL(row.WebhookURL),
+		Status:     row.Status,
+		Error:      row.Error,
+		SentAt:     row.SentAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
 
