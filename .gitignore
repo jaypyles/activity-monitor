@@ -2,4 +2,4 @@ activity-monitor.db
 *.db-journal
 /bin/
 /dist/
-activity-monitor
+/activity-monitor
