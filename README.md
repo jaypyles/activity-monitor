@@ -11,13 +11,17 @@ go run ./cmd/activity-monitor
 
 ### Docker
 
+Runtime user **1000:1000**; entrypoint `chown`s `DATA_DIR` so bind mounts match homelab volumes.
+
 ```bash
 docker build -t activity-monitor .
 docker run --rm -p 8080:8080 \
   -e DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/…' \
-  -v activity-monitor-data:/data \
+  -v /path/on/host/data:/data \
   activity-monitor
 ```
+
+SQLite: only one process should write the DB at a time; additional containers should mount the same path as **1000:1000** and open read-only if possible.
 
 GHCR: `ghcr.io/jaypyles/activity-monitor:latest`
 

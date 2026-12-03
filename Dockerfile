@@ -17,7 +17,11 @@ RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o /out/activity-monitor 
 FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates curl sqlite-libs su-exec \
-    && adduser -D -u 1000 -h /data app
+    && addgroup -g 1000 -S app \
+    && adduser -S -D -u 1000 -G app -h /data app
+
+ENV APP_UID=1000 \
+    APP_GID=1000
 
 COPY --from=builder /out/activity-monitor /usr/local/bin/activity-monitor
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
