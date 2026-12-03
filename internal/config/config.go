@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 const defaultDBFile = "activity-monitor.db"
@@ -29,8 +30,23 @@ func Load() Config {
 		DataDir:           dataDir,
 		DatabasePath:      dbPath,
 		MCPPath:           getenv("MCP_PATH", "/mcp"),
-		DiscordWebhookURL: os.Getenv("DISCORD_WEBHOOK_URL"),
+		DiscordWebhookURL: secretFromEnv("DISCORD_WEBHOOK_URL", "DISCORD_WEBHOOK_URL_FILE"),
 	}
+}
+
+func secretFromEnv(valueKey, fileKey string) string {
+	if v := strings.TrimSpace(os.Getenv(valueKey)); v != "" {
+		return v
+	}
+	path := strings.TrimSpace(os.Getenv(fileKey))
+	if path == "" {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func getenv(key, fallback string) string {
