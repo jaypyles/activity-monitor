@@ -29,7 +29,7 @@ func main() {
 
 	handler := api.NewRouter(svc, cfg.MCPPath, mcpHandler)
 
-	log.Printf("activity-monitor listening on %s (database=%s, mcp=%s)", cfg.Addr, cfg.DatabasePath, cfg.MCPPath)
+	log.Printf("activity-monitor listening on %s (data_dir=%s, database=%s, mcp=%s)", cfg.Addr, cfg.DataDir, cfg.DatabasePath, cfg.MCPPath)
 	if cfg.DiscordWebhookURL == "" {
 		log.Printf("warning: DISCORD_WEBHOOK_URL unset; clients must pass webhook_url per request")
 	}

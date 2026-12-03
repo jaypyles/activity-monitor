@@ -1,3 +1,4 @@
+data/
 activity-monitor.db
 *.db-journal
 /bin/

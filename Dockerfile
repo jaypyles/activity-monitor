@@ -1,11 +1,9 @@
 # github.com/mattn/go-sqlite3 requires CGO.
-FROM golang:1.24-bookworm AS builder
+FROM golang:1.24-alpine AS builder
 
 ENV GOTOOLCHAIN=auto
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc libc6-dev libsqlite3-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache gcc musl-dev sqlite-dev
 
 WORKDIR /src
 
@@ -16,18 +14,15 @@ COPY . .
 
 RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o /out/activity-monitor ./cmd/activity-monitor
 
-FROM debian:bookworm-slim
+FROM alpine:3.22
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl libsqlite3-0 \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN useradd -r -u 10001 -m -d /data -s /usr/sbin/nologin app
+RUN apk add --no-cache ca-certificates curl sqlite-libs \
+    && adduser -D -u 10001 -h /data app
 
 COPY --from=builder /out/activity-monitor /usr/local/bin/activity-monitor
 
 ENV ADDR=:8080 \
-    DATABASE_PATH=/data/activity-monitor.db \
+    DATA_DIR=/data \
     MCP_PATH=/mcp
 
 EXPOSE 8080

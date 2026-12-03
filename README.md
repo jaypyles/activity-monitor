@@ -26,7 +26,8 @@ GHCR: `ghcr.io/jaypyles/activity-monitor:latest`
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ADDR` | `:8080` | HTTP listen address |
-| `DATABASE_PATH` | `activity-monitor.db` | SQLite file |
+| `DATA_DIR` | `data` | App data directory (SQLite file lives here) |
+| `DATABASE_PATH` | `{DATA_DIR}/activity-monitor.db` | Optional override for the SQLite file path |
 | `MCP_PATH` | `/mcp` | Streamable HTTP MCP endpoint |
 | `DISCORD_WEBHOOK_URL` | _(empty)_ | Default webhook when requests omit `webhook_url` |
 

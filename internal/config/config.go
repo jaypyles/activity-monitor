@@ -2,24 +2,34 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 )
 
+const defaultDBFile = "activity-monitor.db"
+
 // Config holds process-wide settings from the environment.
 type Config struct {
-	Addr               string
-	DatabasePath       string
-	MCPPath            string
-	DiscordWebhookURL  string
+	Addr              string
+	DataDir           string
+	DatabasePath      string // SQLite file inside DataDir unless DATABASE_PATH is set
+	MCPPath           string
+	DiscordWebhookURL string
 }
 
 // Load reads configuration from environment variables with sensible defaults.
 func Load() Config {
+	dataDir := getenv("DATA_DIR", "data")
+	dbPath := os.Getenv("DATABASE_PATH")
+	if dbPath == "" {
+		dbPath = filepath.Join(dataDir, defaultDBFile)
+	}
 	return Config{
-		Addr:         getenv("ADDR", ":8080"),
-		DatabasePath: getenv("DATABASE_PATH", "activity-monitor.db"),
-		MCPPath:             getenv("MCP_PATH", "/mcp"),
-		DiscordWebhookURL:   os.Getenv("DISCORD_WEBHOOK_URL"),
+		Addr:              getenv("ADDR", ":8080"),
+		DataDir:           dataDir,
+		DatabasePath:      dbPath,
+		MCPPath:           getenv("MCP_PATH", "/mcp"),
+		DiscordWebhookURL: os.Getenv("DISCORD_WEBHOOK_URL"),
 	}
 }
 
