@@ -36,6 +36,7 @@ type SendInput struct {
 	Wait       bool
 	ThreadID   string
 	DryRun     bool
+	SkipNotify bool
 	Payload    json.RawMessage
 }
 
@@ -49,7 +50,7 @@ func (s *DeliveryService) Send(ctx context.Context, in SendInput) (models.Delive
 	if webhook == "" {
 		webhook = s.defaultWebhook
 	}
-	if webhook == "" {
+	if webhook == "" && !in.SkipNotify {
 		return models.Delivery{}, fmt.Errorf("%w: set webhook_url or DISCORD_WEBHOOK_URL", ErrInvalidInput)
 	}
 
@@ -61,6 +62,14 @@ func (s *DeliveryService) Send(ctx context.Context, in SendInput) (models.Delive
 		Wait:       in.Wait,
 		ThreadID:   in.ThreadID,
 		SentAt:     now,
+	}
+
+	if in.SkipNotify {
+		row.Status = models.DeliveryStatusSaved
+		if err := s.db.WithContext(ctx).Create(&row).Error; err != nil {
+			return models.Delivery{}, fmt.Errorf("save delivery: %w", err)
+		}
+		return row, nil
 	}
 
 	if in.DryRun {

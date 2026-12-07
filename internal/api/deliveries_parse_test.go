@@ -28,6 +28,16 @@ func TestParseSendInputFlatDiscordBody(t *testing.T) {
 	}
 }
 
+func TestParseSendInputNotifyFalse(t *testing.T) {
+	in, err := parseSendInput([]byte(`{"notify":false,"label":"quiet","payload":{"content":"log"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.SkipNotify {
+		t.Fatal("expected SkipNotify")
+	}
+}
+
 func TestParseSendInputRejectsMetaOnly(t *testing.T) {
 	_, err := parseSendInput([]byte(`{"label":"only"}`))
 	if err == nil {

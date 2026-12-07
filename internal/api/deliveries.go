@@ -29,6 +29,7 @@ var sendMetaKeys = map[string]struct{}{
 	"wait":        {},
 	"thread_id":   {},
 	"dry_run":     {},
+	"notify":      {},
 	"payload":     {},
 }
 
@@ -193,6 +194,11 @@ func parseSendInput(body []byte) (service.SendInput, error) {
 	}
 	if v, ok := root["dry_run"]; ok {
 		_ = json.Unmarshal(v, &in.DryRun)
+	}
+	if v, ok := root["notify"]; ok {
+		var notify bool
+		_ = json.Unmarshal(v, &notify)
+		in.SkipNotify = !notify
 	}
 
 	if payload, ok := root["payload"]; ok {

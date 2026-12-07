@@ -53,6 +53,7 @@ type sendDiscordParams struct {
 	Wait       bool            `json:"wait" jsonschema:"If true, Discord returns the created message (wait=true)"`
 	ThreadID   string          `json:"thread_id" jsonschema:"Optional forum/thread id query parameter"`
 	DryRun     bool            `json:"dry_run" jsonschema:"If true, only persist without calling Discord"`
+	Notify     *bool           `json:"notify,omitempty" jsonschema:"If false, persist without calling Discord (default true)"`
 	Payload    json.RawMessage `json:"payload" jsonschema:"Required JSON object forwarded verbatim to Discord (content, embeds, components, flags, …)"`
 }
 
@@ -62,12 +63,17 @@ type sendDiscordOutput struct {
 
 func sendDiscordTool(svc *service.DeliveryService) mcp.ToolHandlerFor[sendDiscordParams, sendDiscordOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, params sendDiscordParams) (*mcp.CallToolResult, sendDiscordOutput, error) {
+		skipNotify := false
+		if params.Notify != nil && !*params.Notify {
+			skipNotify = true
+		}
 		row, err := svc.Send(ctx, service.SendInput{
 			WebhookURL: params.WebhookURL,
 			Label:      params.Label,
 			Wait:       params.Wait,
 			ThreadID:   params.ThreadID,
 			DryRun:     params.DryRun,
+			SkipNotify: skipNotify,
 			Payload:    params.Payload,
 		})
 		out := sendDiscordOutput{Delivery: toView(row)}
@@ -76,6 +82,9 @@ func sendDiscordTool(svc *service.DeliveryService) mcp.ToolHandlerFor[sendDiscor
 		}
 		if err != nil {
 			return textResult("delivery %d saved with status %s: %v", row.ID, row.Status, err), out, nil
+		}
+		if row.Status == models.DeliveryStatusSaved {
+			return textResult("delivery %d saved (notify=false)", row.ID), out, nil
 		}
 		return textResult("delivery %d sent", row.ID), out, nil
 	}
