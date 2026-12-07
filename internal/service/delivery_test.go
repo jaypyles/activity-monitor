@@ -35,3 +35,29 @@ func TestDeliveryDryRunPersists(t *testing.T) {
 		t.Fatalf("list: %v len=%d", err, len(rows))
 	}
 }
+
+func TestDeliveryNotifyFalsePersistsWithoutDiscord(t *testing.T) {
+	dir := t.TempDir()
+	db, err := database.Open(filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewDeliveryService(db, discord.NewClient(), "")
+	row, err := svc.Send(context.Background(), SendInput{
+		SkipNotify: true,
+		Payload:    json.RawMessage(`{"embeds":[{"title":"audit only"}]}`),
+		Label:      "n8n-silent",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != models.DeliveryStatusSaved {
+		t.Fatalf("status=%s", row.Status)
+	}
+	if row.WebhookURL != "" {
+		t.Fatalf("webhook=%q", row.WebhookURL)
+	}
+	if row.DiscordStatus != 0 {
+		t.Fatalf("discord_status=%d", row.DiscordStatus)
+	}
+}

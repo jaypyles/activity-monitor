@@ -77,7 +77,9 @@ GHCR: `ghcr.io/jaypyles/activity-monitor:latest`
 }
 ```
 
-Meta keys (never sent to Discord): `webhook_url`, `label`, `wait`, `thread_id`, `dry_run`, `payload`.
+Meta keys (never sent to Discord): `webhook_url`, `label`, `wait`, `thread_id`, `dry_run`, `notify`, `payload`.
+
+Set `"notify": false` to **persist only** (SQLite status `saved`) without calling Discord. Webhook is optional in that mode. `dry_run` still requires a webhook and records `dry_run` status for test sends.
 
 - `webhook_url` — overrides `DISCORD_WEBHOOK_URL`
 - `dry_run: true` — SQLite only, no HTTP call to Discord

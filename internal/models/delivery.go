@@ -13,6 +13,7 @@ const (
 	DeliveryStatusSent   DeliveryStatus = "sent"
 	DeliveryStatusFailed DeliveryStatus = "failed"
 	DeliveryStatusDryRun DeliveryStatus = "dry_run"
+	DeliveryStatusSaved  DeliveryStatus = "saved"
 )
 
 // Delivery is one Discord webhook attempt and its persisted payload.

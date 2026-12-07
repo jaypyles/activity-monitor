@@ -75,7 +75,9 @@ If neither env nor request provides a webhook, send fails with `invalid input`.
 
 Meta fields are **stripped** and never sent to Discord:
 
-`webhook_url`, `label`, `wait`, `thread_id`, `dry_run`, `payload`
+`webhook_url`, `label`, `wait`, `thread_id`, `dry_run`, `notify`, `payload`
+
+`notify: false` → save to SQLite with status `saved`, no Discord call (webhook optional). Unlike `dry_run`, meant for production audit trails (e.g. n8n workflows that should not ping Discord).
 
 Two valid REST body shapes:
 
